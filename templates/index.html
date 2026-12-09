@@ -1,1 +1,425 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ロキシーとひとやすみ</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #eef5fc;
+      color: #2c3e50;
+      display: flex;
+      justify-content: center;
+      padding: 24px;
+      margin: 0;
+    }
+    .box {
+      width: 100%;
+      max-width: 520px;
+      background: #f9fcff;
+      border: 2px solid #c5dcf3;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 6px 20px rgba(45, 110, 175, 0.08);
+    }
+    h1 {
+      font-size: 1.2rem;
+      margin: 0 0 12px;
+      text-align: center;
+      color: #2b547e;
+    }
 
+    /* キャラクターと吹き出しのステージ */
+    .cat-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 10px;
+      margin-bottom: 12px;
+    }
+    .bubble-area {
+      position: relative;
+      width: 100%;
+      min-height: 84px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      margin-bottom: 12px;
+    }
+    .speech-bubble {
+      position: relative;
+      max-width: 88%;
+      background: #ffffff;
+      border: 2px solid #4a90e2;
+      border-radius: 18px;
+      padding: 12px 16px;
+      line-height: 1.5;
+      font-size: 0.98rem;
+      color: #2c3e50;
+      box-shadow: 0 4px 10px rgba(74, 144, 226, 0.15);
+      animation: bubbleIn 0.35s ease-out forwards;
+    }
+    .speech-bubble::before {
+      content: "";
+      position: absolute;
+      bottom: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 12px 10px 0;
+      border-style: solid;
+      border-color: #4a90e2 transparent transparent;
+    }
+    .speech-bubble::after {
+      content: "";
+      position: absolute;
+      bottom: -9px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 10px 8px 0;
+      border-style: solid;
+      border-color: #ffffff transparent transparent;
+    }
+
+    .speech-bubble.fade-out {
+      position: absolute;
+      bottom: 0;
+      pointer-events: none;
+      animation: bubbleOut 0.6s ease-in forwards;
+    }
+
+    @keyframes bubbleIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes bubbleOut {
+      from {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      to {
+        opacity: 0;
+        transform: translateY(-28px);
+      }
+    }
+
+    /* キャラクターのラッパー（クリック判定＆ハート表示の基準） */
+    .cat-wrapper {
+      position: relative;
+      display: inline-block;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ゆっくり小さく上下左右に漂う浮遊アニメーション */
+    .cat-img {
+      width: 180px;
+      height: auto;
+      display: block;
+      user-select: none;
+      animation: floatCat 6.5s ease-in-out infinite;
+      transition: scale 0.1s ease;
+    }
+    .cat-wrapper:active .cat-img {
+      scale: 0.96;
+    }
+
+    @keyframes floatCat {
+      0% {
+        transform: translate(0px, 0px) rotate(0deg);
+      }
+      25% {
+        transform: translate(-3px, -3.5px) rotate(-0.8deg);
+      }
+      50% {
+        transform: translate(0px, -1.5px) rotate(0deg);
+      }
+      75% {
+        transform: translate(3px, -4px) rotate(0.8deg);
+      }
+      100% {
+        transform: translate(0px, 0px) rotate(0deg);
+      }
+    }
+
+    /* ハート +1 エフェクト */
+    .heart-pop {
+      position: absolute;
+      font-size: 1.15rem;
+      font-weight: bold;
+      color: #4a90e2;
+      text-shadow: 0 1px 4px rgba(255, 255, 255, 0.95);
+      pointer-events: none;
+      user-select: none;
+      white-space: nowrap;
+      animation: heartFloatUp 1.2s ease-out forwards;
+      z-index: 10;
+    }
+
+    @keyframes heartFloatUp {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, 0) scale(0.8);
+      }
+      15% {
+        opacity: 1;
+        transform: translate(-50%, -8px) scale(1.05);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -55px) scale(1);
+      }
+    }
+
+    /* ユーザーのコメントログ欄 */
+    #log {
+      height: 140px;
+      overflow-y: auto;
+      padding: 12px;
+      background: #e6f0fa;
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+    .msg {
+      line-height: 1.5;
+      font-size: 0.95rem;
+      color: #2c3e50;
+    }
+    /* コメント同士の境目（両端をあけた真ん中あたりの薄いグレー細線） */
+    .msg + .msg {
+      position: relative;
+      margin-top: 10px;
+      padding-top: 10px;
+    }
+    .msg + .msg::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 18%;
+      right: 18%;
+      height: 1px;
+      background: #c8cfd6;
+    }
+
+    form {
+      display: flex;
+      gap: 8px;
+    }
+    input {
+      flex: 1;
+      padding: 10px 12px;
+      border: 1px solid #b3cde8;
+      border-radius: 10px;
+      font-size: 1rem;
+      background: #ffffff;
+    }
+    input:focus {
+      outline: none;
+      border-color: #4a90e2;
+    }
+    button {
+      padding: 10px 16px;
+      background: #4a90e2;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #3a7bc8;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>ロキシーとひとやすみ</h1>
+
+    <!-- ロキシーと吹き出しのエリア -->
+    <div class="cat-stage">
+      <div class="bubble-area" id="bubble-area">
+        <div class="speech-bubble" id="current-bubble">
+          今日も一日お疲れ様です。何かありましたか？
+        </div>
+      </div>
+
+      <div class="cat-wrapper" id="cat-wrapper" title="クリックで応援する">
+        <img src="/static/roxy.png" alt="ロキシー" class="cat-img" />
+      </div>
+    </div>
+
+    <!-- ユーザーの発言だけが続くログ -->
+    <div id="log"></div>
+
+    <form id="form">
+      <input id="input" type="text" placeholder="ロキシーに話しかける..." autocomplete="off" />
+      <button type="submit">送信</button>
+    </form>
+  </div>
+
+  <script>
+    const form = document.getElementById("form");
+    const input = document.getElementById("input");
+    const log = document.getElementById("log");
+    const bubbleArea = document.getElementById("bubble-area");
+    const catWrapper = document.getElementById("cat-wrapper");
+
+    let bubbleAutoHideTimer = null;
+    let idleTimer = null;
+
+    // 18秒無言のときにAIへひとりごとをリクエストする
+    function resetIdleTimer() {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(async () => {
+        try {
+          const res = await fetch("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type: "idle" })
+          });
+          const data = await res.json();
+          if (data.reply) {
+            // 5秒表示したらふわっと消す
+            updateCatBubble(data.reply, 5000);
+          } else {
+            resetIdleTimer();
+          }
+        } catch (err) {
+          resetIdleTimer();
+        }
+      }, 18000);
+    }
+
+    // 今出ている吹き出しをふわっと消す処理
+    function fadeOutCurrentBubble() {
+      const oldBubble = document.getElementById("current-bubble");
+      if (oldBubble) {
+        oldBubble.removeAttribute("id");
+        oldBubble.classList.add("fade-out");
+        setTimeout(() => {
+          oldBubble.remove();
+        }, 600);
+      }
+    }
+
+    // 吹き出しを更新（autoHideMs を指定すると、そのミリ秒後にふわっと消える）
+    function updateCatBubble(text, autoHideMs = null) {
+      clearTimeout(bubbleAutoHideTimer);
+      fadeOutCurrentBubble();
+
+      const newBubble = document.createElement("div");
+      newBubble.id = "current-bubble";
+      newBubble.className = "speech-bubble";
+      newBubble.textContent = text;
+      bubbleArea.appendChild(newBubble);
+
+      if (autoHideMs) {
+        bubbleAutoHideTimer = setTimeout(() => {
+          if (document.getElementById("current-bubble") === newBubble) {
+            fadeOutCurrentBubble();
+          }
+          resetIdleTimer();
+        }, autoHideMs);
+      } else {
+        resetIdleTimer();
+      }
+    }
+
+    // ユーザーのコメントをログに追加（「あなた：」なし、2件目以降は上に中央の細線を表示）
+    function appendUserMsg(text) {
+      const div = document.createElement("div");
+      div.className = "msg";
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    // ハート +1 のポップアップ演出
+    function spawnHeartEffect(clientX, clientY) {
+      const rect = catWrapper.getBoundingClientRect();
+      const x = clientX ? clientX - rect.left : rect.width / 2;
+      const y = clientY ? clientY - rect.top : rect.height / 2;
+      const randomOffset = (Math.random() - 0.5) * 24;
+
+      const heart = document.createElement("div");
+      heart.className = "heart-pop";
+      heart.textContent = "💙 +1";
+      heart.style.left = `${x + randomOffset}px`;
+      heart.style.top = `${y - 10}px`;
+
+      catWrapper.appendChild(heart);
+      setTimeout(() => {
+        heart.remove();
+      }, 1200);
+    }
+
+    // クリック時の連打管理
+    let lastClickTime = 0;
+    let rapidClickCount = 0;
+    let saidFullInStreak = false;
+
+    const clickLines = [
+      "ありがとうございます....",
+      "褒めてもなにもでませんよ...",
+      "なんだか嬉しいです...."
+    ];
+
+    catWrapper.addEventListener("click", (e) => {
+      const now = Date.now();
+      spawnHeartEffect(e.clientX, e.clientY);
+      resetIdleTimer();
+
+      if (now - lastClickTime <= 600) {
+        rapidClickCount++;
+      } else {
+        rapidClickCount = 1;
+        saidFullInStreak = false;
+      }
+      lastClickTime = now;
+
+      if (rapidClickCount === 1) {
+        const randomLine = clickLines[Math.floor(Math.random() * clickLines.length)];
+        updateCatBubble(randomLine, 5000);
+      } else if (rapidClickCount > 15 && !saidFullInStreak) {
+        saidFullInStreak = true;
+        updateCatBubble("もう大丈夫です...", 5000);
+      }
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+
+      appendUserMsg(text);
+      input.value = "";
+      resetIdleTimer();
+
+      updateCatBubble(".....");
+
+      try {
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text })
+        });
+        const data = await res.json();
+        updateCatBubble(data.reply);
+      } catch (err) {
+        updateCatBubble("すみません、少し通信がうまくいかなかったようです…");
+      }
+    });
+
+    // ページを開いた時点から無言18秒カウント開始
+    resetIdleTimer();
+  </script>
+</body>
+</html>
