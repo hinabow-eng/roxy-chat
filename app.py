@@ -47,7 +47,7 @@ def chat():
     user_message = (data.get("message") or "").strip()
 
     if not user_message:
-        return jsonify({"reply": "にゃ？何か話しかけてほしいにゃ。"}), 400
+        return jsonify({"reply": "……静かですね。こういう落ち着いた時間は、嫌いではありません。"}), 400
 
     try:
         response = client.models.generate_content(
