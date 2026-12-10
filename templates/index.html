@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ロキシーと ひとやすみ</title>
   <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
     body {
       font-family: sans-serif;
       background: #eef5fc;
@@ -14,6 +17,9 @@
       align-items: center;
       padding: 24px;
       margin: 0;
+      /* 画面いっぱいの高さにして、OFUSEを一番下に置く */
+      min-height: 100vh;
+      min-height: 100dvh;
     }
     .box {
       width: 100%;
@@ -61,6 +67,22 @@
       color: #2c3e50;
       box-shadow: 0 4px 10px rgba(74, 144, 226, 0.15);
       animation: bubbleIn 0.35s ease-out forwards;
+    }
+    /* 吹き出しの中身。想定より長いセリフのときだけ中でスクロールする */
+    .bubble-text {
+      max-height: var(--bubble-text-max, none);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    /* 吹き出しの最大サイズを測るための見えない吹き出し */
+    .bubble-measure {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 88%;
+      visibility: hidden;
+      pointer-events: none;
+      animation: none;
     }
     .speech-bubble::before {
       content: "";
@@ -234,6 +256,7 @@
       border-radius: 10px;
       font-weight: bold;
       cursor: pointer;
+      white-space: nowrap; /* スマホで「送信」が縦に折り返さないように */
     }
     button:hover {
       background: #3a7bc8;
@@ -241,7 +264,8 @@
 
     /* OFUSE 応援リンク（ページ下部中央） */
     .support {
-      margin-top: 20px;
+      margin-top: auto; /* 残りの余白をすべて上に取り、画面の一番下に寄せる */
+      padding-top: 20px;
       text-align: center;
     }
     .ofuse-link {
@@ -273,7 +297,7 @@
     <div class="cat-stage">
       <div class="bubble-area" id="bubble-area">
         <div class="speech-bubble" id="current-bubble">
-          お疲れ様です。何かありましたか？
+          <div class="bubble-text">お疲れ様です。何かありましたか？</div>
         </div>
       </div>
 
@@ -373,7 +397,10 @@
       const newBubble = document.createElement("div");
       newBubble.id = "current-bubble";
       newBubble.className = "speech-bubble";
-      newBubble.textContent = text;
+      const bubbleText = document.createElement("div");
+      bubbleText.className = "bubble-text";
+      bubbleText.textContent = text;
+      newBubble.appendChild(bubbleText);
       bubbleArea.appendChild(newBubble);
 
       if (autoHideMs) {
@@ -490,6 +517,39 @@
       isWaitingReply = false;
       updateCatBubble(reply); // ここで18秒タイマーが再開する
     });
+
+    // 吹き出しエリアの高さを「最大文字数のセリフ」が入る大きさに固定する
+    // （セリフの長さで枠全体が伸び縮みしないように）
+    const MAX_BUBBLE_CHARS = 160; // 返答は50～150文字なので少し余裕を持たせる
+
+    function fitBubbleArea() {
+      const measure = document.createElement("div");
+      measure.className = "speech-bubble bubble-measure";
+      const measureText = document.createElement("div");
+      measureText.className = "bubble-text";
+      measureText.style.maxHeight = "none";
+      measureText.textContent = "あ".repeat(MAX_BUBBLE_CHARS);
+      measure.appendChild(measureText);
+      bubbleArea.appendChild(measure);
+
+      const textHeight = measureText.offsetHeight;
+      const bubbleHeight = measure.offsetHeight;
+      measure.remove();
+
+      bubbleArea.style.height = `${bubbleHeight}px`;
+      bubbleArea.style.setProperty("--bubble-text-max", `${textHeight}px`);
+    }
+
+    // 画面幅が変わったら測り直す（スマホの縦横回転など）
+    let lastWidth = 0;
+    window.addEventListener("resize", () => {
+      if (bubbleArea.clientWidth === lastWidth) return;
+      lastWidth = bubbleArea.clientWidth;
+      fitBubbleArea();
+    });
+
+    lastWidth = bubbleArea.clientWidth;
+    fitBubbleArea();
 
     // ページを開いた時点から無言18秒カウント開始
     resetIdleTimer();
