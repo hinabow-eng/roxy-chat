@@ -10,7 +10,8 @@
       background: #eef5fc;
       color: #2c3e50;
       display: flex;
-      justify-content: center;
+      flex-direction: column;
+      align-items: center;
       padding: 24px;
       margin: 0;
     }
@@ -237,6 +238,31 @@
     button:hover {
       background: #3a7bc8;
     }
+
+    /* OFUSE 応援リンク（ページ下部中央） */
+    .support {
+      margin-top: 20px;
+      text-align: center;
+    }
+    .ofuse-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 26px;
+      background: #ffffff;
+      color: #2a86a6;
+      border: 2px solid #2a86a6;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: bold;
+      text-decoration: none;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    .ofuse-link:hover,
+    .ofuse-link:focus-visible {
+      background: #2a86a6;
+      color: #ffffff;
+    }
   </style>
 </head>
 <body>
@@ -265,6 +291,13 @@
     </form>
   </div>
 
+  <!-- OFUSE 応援リンク -->
+  <div class="support">
+    <a class="ofuse-link" href="https://ofuse.me/c4547af2" target="_blank" rel="noopener">
+      <span aria-hidden="true">💙</span>OFUSEで応援を送る
+    </a>
+  </div>
+
   <script>
     const form = document.getElementById("form");
     const input = document.getElementById("input");
@@ -272,30 +305,52 @@
     const bubbleArea = document.getElementById("bubble-area");
     const catWrapper = document.getElementById("cat-wrapper");
 
+    const IDLE_MS = 18000;
+
     let bubbleAutoHideTimer = null;
     let idleTimer = null;
+    let isComposing = false;    // 日本語変換中かどうか
+    let isWaitingReply = false; // ロキシーの返答待ちかどうか
 
-    // 18秒無言のときにAIへひとりごとをリクエストする
-    function resetIdleTimer() {
+    // 入力欄に文字がある or 変換中なら「入力中」とみなす
+    function isUserTyping() {
+      return isComposing || input.value.trim() !== "";
+    }
+
+    function stopIdleTimer() {
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(async () => {
-        try {
-          const res = await fetch("/chat", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type: "idle" })
-          });
-          const data = await res.json();
-          if (data.reply) {
-            // 5秒表示したらふわっと消す
-            updateCatBubble(data.reply, 5000);
-          } else {
-            resetIdleTimer();
-          }
-        } catch (err) {
+      idleTimer = null;
+    }
+
+    // 18秒無言タイマーを開始（入力中・返答待ち中は止めたまま）
+    function resetIdleTimer() {
+      stopIdleTimer();
+      if (isUserTyping() || isWaitingReply) return;
+      idleTimer = setTimeout(requestIdleTalk, IDLE_MS);
+    }
+
+    // AIにひとりごとをつくってもらう
+    async function requestIdleTalk() {
+      try {
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "idle" })
+        });
+        const data = await res.json();
+
+        // 待っている間にユーザーが入力・送信を始めていたら、ひとりごとは出さない
+        if (isUserTyping() || isWaitingReply) return;
+
+        if (data.reply) {
+          // 5秒表示したらふわっと消す
+          updateCatBubble(data.reply, 5000);
+        } else {
           resetIdleTimer();
         }
-      }, 18000);
+      } catch (err) {
+        resetIdleTimer();
+      }
     }
 
     // 今出ている吹き出しをふわっと消す処理
@@ -361,6 +416,19 @@
       }, 1200);
     }
 
+    // 入力中はタイマーを止め、入力欄が空になったら再開する
+    input.addEventListener("compositionstart", () => {
+      isComposing = true;
+      stopIdleTimer();
+    });
+    input.addEventListener("compositionend", () => {
+      isComposing = false;
+      resetIdleTimer();
+    });
+    input.addEventListener("input", () => {
+      resetIdleTimer();
+    });
+
     // クリック時の連打管理
     let lastClickTime = 0;
     let rapidClickCount = 0;
@@ -401,10 +469,12 @@
 
       appendUserMsg(text);
       input.value = "";
-      resetIdleTimer();
 
+      // 返答待ちの間はひとりごとタイマーを止める
+      isWaitingReply = true;
       updateCatBubble(".....");
 
+      let reply;
       try {
         const res = await fetch("/chat", {
           method: "POST",
@@ -412,10 +482,13 @@
           body: JSON.stringify({ message: text })
         });
         const data = await res.json();
-        updateCatBubble(data.reply);
+        reply = data.reply || "……すみません、うまく言葉が出てきませんでした。";
       } catch (err) {
-        updateCatBubble("すみません、少し通信がうまくいかなかったようです…");
+        reply = "すみません、少し通信がうまくいかなかったようです…";
       }
+
+      isWaitingReply = false;
+      updateCatBubble(reply); // ここで18秒タイマーが再開する
     });
 
     // ページを開いた時点から無言18秒カウント開始
