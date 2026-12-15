@@ -37,6 +37,22 @@
       color: #2b547e;
     }
 
+    /* ===== 雪 ===== */
+    /* キャラのステージの中だけに降らせる（ログ欄には降らない） */
+    #snow {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none; /* クリックや入力のじゃまをしない */
+      z-index: 0;
+    }
+    /* 吹き出しとキャラは雪より手前に表示する */
+    .bubble-area,
+    .cat-wrapper {
+      z-index: 1;
+    }
+
     /* キャラクターと吹き出しのステージ */
     .cat-stage {
       position: relative;
@@ -357,6 +373,9 @@
 
     <!-- ロキシーと吹き出しのエリア -->
     <div class="cat-stage">
+      <!-- キャラの背景に降る雪 -->
+      <canvas id="snow" aria-hidden="true"></canvas>
+
       <div class="bubble-area" id="bubble-area">
         <div class="speech-bubble" id="current-bubble">
           <div class="bubble-text">お疲れ様です。何かありましたか？</div>
@@ -615,6 +634,82 @@
 
     // ページを開いた時点から無言18秒カウント開始
     resetIdleTimer();
+
+    // ===== 雪を降らせる =====
+    // 降らせる期間（月*100+日）。12/1〜12/25
+    const SNOW_START = 1201;
+    const SNOW_END = 1225;
+
+    function isSnowSeason() {
+      // 動作確認用：?snow=1 で強制ON、?snow=0 で強制OFF
+      const p = new URLSearchParams(location.search);
+      if (p.has("snow")) return p.get("snow") !== "0";
+      const d = new Date();
+      const md = (d.getMonth() + 1) * 100 + d.getDate();
+      return md >= SNOW_START && md <= SNOW_END;
+    }
+
+    function startSnow() {
+      // 動きを減らす設定の人には降らせない
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      const canvas = document.getElementById("snow");
+      const ctx = canvas.getContext("2d");
+      let w, h, flakes = [];
+
+      function makeFlake(initial) {
+        const r = 1.5 + Math.random() * 2.5; // 大きいほど手前＝速い
+        return {
+          x: Math.random() * w,
+          y: initial ? Math.random() * h : -10,
+          r,
+          vy: 0.3 + r * 0.25,
+          sway: 10 + Math.random() * 20,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.6 + Math.random() * 0.4
+        };
+      }
+
+      function resize() {
+        const dpr = window.devicePixelRatio || 1;
+        const stage = canvas.parentElement; // .cat-stage のサイズに合わせる
+        const nw = stage.clientWidth;
+        const nh = stage.clientHeight;
+        if (!nw || !nh || (nw === w && nh === h)) return;
+        w = nw;
+        h = nh;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const count = Math.min(60, Math.floor((w * h) / 3500)); // 広さに応じた数
+        flakes = Array.from({ length: count }, () => makeFlake(true));
+      }
+
+      function draw(t) {
+        ctx.clearRect(0, 0, w, h);
+        ctx.lineWidth = 1;
+        for (const f of flakes) {
+          f.y += f.vy;
+          const x = f.x + Math.sin(t / 1500 + f.phase) * f.sway;
+          if (f.y > h + 10) Object.assign(f, makeFlake(false));
+
+          ctx.beginPath();
+          ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
+          ctx.strokeStyle = `rgba(110, 160, 215, ${f.alpha * 0.5})`;
+          ctx.fill();
+          ctx.stroke();
+        }
+        requestAnimationFrame(draw);
+      }
+
+      // ステージの大きさが変わったとき（画面回転など）も追従する
+      new ResizeObserver(resize).observe(canvas.parentElement);
+      resize();
+      requestAnimationFrame(draw);
+    }
+
+    if (isSnowSeason()) startSnow();
   </script>
 </body>
 </html>
